@@ -1,0 +1,130 @@
+{
+  "id": "resumenDemo00001",
+  "name": "Resumen semanal de consultas",
+  "nodes": [
+    {
+      "id": "n-lunes-9-hs",
+      "name": "Lunes 9 hs",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n-leer-planilla",
+      "name": "Leer planilla",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TU_ID_DE_PLANILLA"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Consultas"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "n-armar-resumen",
+      "name": "Armar resumen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Cuenta lo de los últimos 7 días y todo lo que sigue pendiente.\nconst hora = (fecha) => fecha.toLocaleString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });\nconst desde = hora(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));\n\nconst filas = $input.all().map((i) => i.json).filter((f) => f.Fecha);\nconst semana = filas.filter((f) => String(f.Fecha) >= desde);\nconst esPendiente = (f) => String(f.Estado ?? '').trim().toLowerCase() === 'pendiente';\nconst contar = (lista, tipo) => lista.filter((f) => f.Tipo === tipo).length;\nconst tipos = [['pedido', 'Pedidos'], ['consulta', 'Consultas'], ['reclamo', 'Reclamos']];\n\nconst texto = [\n  'Resumen de los últimos 7 días (desde ' + desde.slice(0, 10) + ')',\n  '',\n  ...tipos.map(([t, nombre]) => nombre + ': ' + contar(semana, t)),\n  'Total: ' + semana.length,\n  '',\n  'Siguen pendientes (todas las fechas): ' + filas.filter(esPendiente).length,\n  ...tipos.map(([t, nombre]) => '  ' + nombre + ': ' + contar(filas.filter(esPendiente), t)),\n].join('\\n');\n\nreturn [{ json: { asunto: 'Resumen semanal: ' + semana.length + ' consultas', texto } }];\n"
+      }
+    },
+    {
+      "id": "n-enviar-resumen",
+      "name": "Enviar resumen",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "sendTo": "TU_EMAIL",
+        "subject": "={{ $json.asunto }}",
+        "emailType": "text",
+        "message": "={{ $json.texto }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Lunes 9 hs": {
+      "main": [
+        [
+          {
+            "node": "Leer planilla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer planilla": {
+      "main": [
+        [
+          {
+            "node": "Armar resumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar resumen": {
+      "main": [
+        [
+          {
+            "node": "Enviar resumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,365 @@
+{
+  "id": "consultasDemo001",
+  "name": "Consultas que se ordenan solas",
+  "nodes": [
+    {
+      "id": "n-recibir-consulta",
+      "name": "Recibir consulta",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "consulta",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "consulta-demo"
+    },
+    {
+      "id": "n-validar-y-clasificar",
+      "name": "Validar y clasificar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Palabras clave: editá estas listas. Van en minúsculas y sin tildes.\n// Cada una tiene que empezar una palabra (\"quem\" encuentra \"quemado\").\n// Prioridad: reclamo, después pedido; si no coincide nada, es consulta.\nconst PALABRAS = {\n  reclamo: ['reclamo', 'queja', 'mal estado', 'llego mal', 'llego tarde', 'llego frio', 'nunca llego', 'no llego',\n    'quemad', 'crud', 'vencid', 'equivocad', 'falto', 'faltaba', 'devolucion', 'reintegro', 'demora', 'pesim',\n    'horrible', 'decepcion', 'me cayo mal'],\n  pedido: ['quiero encargar', 'quisiera encargar', 'quiero pedir', 'quisiera pedir', 'hacer un pedido', 'encargo',\n    'encargar', 'encargue', 'reservar', 'reservame', 'necesito', 'me guardan', 'me preparan', 'me mandan', 'quiero 1',\n    'quiero 2', 'quiero 3', 'quiero una', 'quiero un ', 'quiero dos'],\n};\nconst LARGO = { nombre: 80, contacto: 120, mensaje: 2000 };\n\nconst cuerpo = $input.first().json.body ?? {};\nconst datos = {};\nconst faltan = [];\nfor (const [campo, maximo] of Object.entries(LARGO)) {\n  const valor = typeof cuerpo[campo] === 'string' ? cuerpo[campo].trim() : '';\n  if (!valor || valor.length > maximo) faltan.push(campo);\n  datos[campo] = valor;\n}\nif (faltan.length) {\n  return [{ json: { valido: false, error: 'Faltan o son demasiado largos: ' + faltan.join(', ') } }];\n}\n\nconst limpio = ' ' + datos.mensaje.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ') + ' ';\nconst tiene = (lista) => lista.some((palabra) => limpio.includes(' ' + palabra));\nconst tipo = tiene(PALABRAS.reclamo) ? 'reclamo' : tiene(PALABRAS.pedido) ? 'pedido' : 'consulta';\n\nreturn [{ json: {\n  valido: true,\n  fecha: new Date().toLocaleString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }),\n  ...datos,\n  nombre: datos.nombre.replace(/\\s+/g, ' '),\n  tipo,\n  estado: 'Pendiente',\n} }];\n"
+      }
+    },
+    {
+      "id": "n-datos-completos",
+      "name": "Datos completos",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valido }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-guardar-en-planilla",
+      "name": "Guardar en planilla",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        680,
+        200
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TU_ID_DE_PLANILLA"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Consultas"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $json.fecha }}",
+            "Nombre": "={{ $json.nombre }}",
+            "Contacto": "={{ $json.contacto }}",
+            "Mensaje": "={{ $json.mensaje }}",
+            "Tipo": "={{ $json.tipo }}",
+            "Estado": "={{ $json.estado }}"
+          },
+          "schema": [
+            {
+              "id": "Fecha",
+              "displayName": "Fecha",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Nombre",
+              "displayName": "Nombre",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Contacto",
+              "displayName": "Contacto",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Mensaje",
+              "displayName": "Mensaje",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Tipo",
+              "displayName": "Tipo",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "n-responder-200",
+      "name": "Responder 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        900,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, tipo: $('Validar y clasificar').first().json.tipo }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "n-es-reclamo",
+      "name": "Es reclamo",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Validar y clasificar').first().json.tipo === 'reclamo' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-aviso-urgente",
+      "name": "Aviso urgente",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1360,
+        100
+      ],
+      "parameters": {
+        "sendTo": "TU_EMAIL",
+        "subject": "={{ 'URGENTE - Reclamo de ' + $('Validar y clasificar').first().json.nombre }}",
+        "emailType": "text",
+        "message": "={{ 'Nombre: ' + $('Validar y clasificar').first().json.nombre + '\\nContacto: ' + $('Validar y clasificar').first().json.contacto + '\\nFecha: ' + $('Validar y clasificar').first().json.fecha + '\\nTipo: ' + $('Validar y clasificar').first().json.tipo + '\\n\\n' + $('Validar y clasificar').first().json.mensaje }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "n-aviso-al-duenio",
+      "name": "Aviso al duenio",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1360,
+        300
+      ],
+      "parameters": {
+        "sendTo": "TU_EMAIL",
+        "subject": "={{ 'Nuevo ' + ($('Validar y clasificar').first().json.tipo === 'pedido' ? 'pedido' : 'mensaje (consulta)') + ' de ' + $('Validar y clasificar').first().json.nombre }}",
+        "emailType": "text",
+        "message": "={{ 'Nombre: ' + $('Validar y clasificar').first().json.nombre + '\\nContacto: ' + $('Validar y clasificar').first().json.contacto + '\\nFecha: ' + $('Validar y clasificar').first().json.fecha + '\\nTipo: ' + $('Validar y clasificar').first().json.tipo + '\\n\\n' + $('Validar y clasificar').first().json.mensaje }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "n-responder-400",
+      "name": "Responder 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        680,
+        420
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: $json.error }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Recibir consulta": {
+      "main": [
+        [
+          {
+            "node": "Validar y clasificar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar y clasificar": {
+      "main": [
+        [
+          {
+            "node": "Datos completos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Datos completos": {
+      "main": [
+        [
+          {
+            "node": "Guardar en planilla",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en planilla": {
+      "main": [
+        [
+          {
+            "node": "Responder 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder 200": {
+      "main": [
+        [
+          {
+            "node": "Es reclamo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Es reclamo": {
+      "main": [
+        [
+          {
+            "node": "Aviso urgente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aviso al duenio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires"
+  },
+  "pinData": {}
+}
