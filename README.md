@@ -1,5 +1,7 @@
 # Consultas que se ordenan solas
 
+ **Video de la demo:** https://youtu.be/VPqGmmFnzzA
+
 Demo de automatización con n8n para **Panadería La Espiga**, un negocio **ficticio** de Bahía Blanca.
 
 ## El problema
